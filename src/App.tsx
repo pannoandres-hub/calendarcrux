@@ -1067,16 +1067,6 @@ function CruxWorkspaceApp() {
         <div className="flex items-center gap-3 shrink-0">
           {user ? (
             <>
-              {!activeCalendar && (
-                <button
-                  type="button"
-                  onClick={() => setEmailModalOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50/80 border border-indigo-200/80 hover:bg-indigo-100/80 rounded-lg transition-colors"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  Alertas
-                </button>
-              )}
               <span className="hidden sm:inline text-xs text-slate-500 truncate max-w-[200px]">
                 {user.displayName || user.email}
               </span>

@@ -52,7 +52,6 @@ import {
 import {
   computeUpcomingReminders,
   scheduleReminderEmails,
-  sendInstantReminderEmail,
 } from '../lib/emailApi';
 import {
   db,
@@ -169,7 +168,6 @@ export function EventDrawer({
   const [loadingReminderPref, setLoadingReminderPref] = useState(false);
   const [customReminderDays, setCustomReminderDays] = useState('');
   const [savingReminders, setSavingReminders] = useState(false);
-  const [sendingEmailNow, setSendingEmailNow] = useState(false);
   const [schedulingEmail, setSchedulingEmail] = useState(false);
   const [emailFeedback, setEmailFeedback] = useState<string>('');
   const [showScopePrompt, setShowScopePrompt] = useState(false);
@@ -563,7 +561,7 @@ export function EventDrawer({
       const upcoming = computeUpcomingReminders([eventSnapshot]);
       if (upcoming.length === 0) {
         setEmailFeedback(
-          'No hay alertas dentro de los próximos 30 días para programar (Resend admite hasta 30 días de anticipación).'
+          'No hay alertas dentro de los próximos 30 días para programar.'
         );
         return;
       }
@@ -579,7 +577,7 @@ export function EventDrawer({
       });
       const msg =
         res.scheduled > 0
-          ? `${res.scheduled} ${res.scheduled === 1 ? 'correo programado' : 'correos programados'} en Resend${scope === 'all' ? ` (${res.recipientsCount} destinatarios)` : ' solo para vos'}.`
+          ? `${res.scheduled} ${res.scheduled === 1 ? 'recordatorio programado' : 'recordatorios programados'}${scope === 'all' ? ` (${res.recipientsCount} destinatarios)` : ' solo para vos'}.`
           : 'No se programó ningún correo porque las fechas ya pasaron o superan los 30 días.';
       setEmailFeedback(msg);
       onToast?.(msg);
@@ -589,51 +587,6 @@ export function EventDrawer({
       );
     } finally {
       setSchedulingEmail(false);
-    }
-  };
-
-  const handleSendTestEmail = async () => {
-    if (isNew || !currentUserId) return;
-    setSendingEmailNow(true);
-    setEmailFeedback('');
-    try {
-      const eventSnapshot: CalendarEvent = {
-        ...event,
-        title,
-        category,
-        month,
-        dateType,
-        startDate,
-        endDate,
-        dateLabel,
-        status,
-        presenter,
-        mandatorySectors,
-        openToAllNote,
-        location,
-        duration,
-        objectives,
-        description,
-        assignedTo,
-        checklist,
-        reminders,
-      };
-      await sendInstantReminderEmail({
-        calendarId: calendar.id,
-        calendarName: calendar.name,
-        scope: 'self',
-        event: eventSnapshot,
-        eventTypes,
-      });
-      const msg = `Correo de prueba enviado a ${currentUserEmail}.`;
-      setEmailFeedback(msg);
-      onToast?.(msg);
-    } catch (err) {
-      setEmailFeedback(
-        err instanceof Error ? err.message : 'No se pudo enviar el correo de prueba.'
-      );
-    } finally {
-      setSendingEmailNow(false);
     }
   };
 
@@ -1220,21 +1173,12 @@ export function EventDrawer({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={sendingEmailNow || schedulingEmail}
-                        onClick={handleSendTestEmail}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 disabled:opacity-50 rounded-lg transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5" />
-                        {sendingEmailNow ? 'Enviando...' : 'Enviar mail de prueba'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={sendingEmailNow || schedulingEmail}
+                        disabled={schedulingEmail}
                         onClick={handleTriggerScheduleEmails}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 disabled:opacity-50 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 rounded-lg transition-colors"
                       >
                         <Bell className="w-3.5 h-3.5" />
-                        {schedulingEmail ? 'Programando...' : 'Programar avisos (30 d)'}
+                        {schedulingEmail ? 'Programando...' : 'Programar recordatorios'}
                       </button>
                     </div>
                   )}
@@ -1247,7 +1191,7 @@ export function EventDrawer({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                     <span>
-                      Los envíos automáticos usan Resend (hasta 30 días antes). También se incluyen como alertas en el archivo .ics.
+                      Podés programar alertas automáticas hasta 30 días antes del evento o descargar el archivo .ics.
                     </span>
                     {!isNew && (
                       <div className="flex items-center gap-3 shrink-0">

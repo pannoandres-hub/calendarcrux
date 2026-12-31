@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   CalendarClock,
-  CheckCircle2,
-  Mail,
   User,
   Users,
   X,
@@ -15,11 +13,7 @@ import {
 } from '../types/calendar';
 import {
   computeUpcomingReminders,
-  EmailApiError,
-  getEmailServiceStatus,
   scheduleReminderEmails,
-  sendInstantReminderEmail,
-  type EmailServiceStatus,
 } from '../lib/emailApi';
 
 interface EmailRemindersModalProps {
@@ -41,47 +35,21 @@ export function EmailRemindersModal({
   onClose,
   onToast,
 }: EmailRemindersModalProps) {
-  const [status, setStatus] = useState<EmailServiceStatus | null>(null);
-  const [statusError, setStatusError] = useState<{ message: string; isNotPublished: boolean } | null>(null);
-  const [loadingStatus, setLoadingStatus] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const checkStatus = () => {
-    setLoadingStatus(true);
-    setStatusError(null);
-    getEmailServiceStatus()
-      .then((res) => {
-        setStatus(res);
-        setStatusError(null);
-      })
-      .catch((err) => {
-        setStatus(null);
-        const isNotPublished = err instanceof EmailApiError && err.status === 404;
-        setStatusError({
-          message:
-            err instanceof Error
-              ? err.message
-              : 'No se pudo conectar con el servidor de correo.',
-          isNotPublished,
-        });
-      })
-      .finally(() => setLoadingStatus(false));
-  };
 
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
-    checkStatus();
   }, [isOpen]);
 
   const upcoming = useMemo(() => computeUpcomingReminders(events), [events]);
   const batchSlice = upcoming.slice(0, 20);
 
-  if (!isOpen) return null;
+  if (!isOpen || !calendar) return null;
 
   const handleSchedule = async (scope: 'self' | 'all') => {
-    if (!calendar || batchSlice.length === 0) return;
+    if (batchSlice.length === 0) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -103,64 +71,11 @@ export function EmailRemindersModal({
         type: 'ok',
         text: `Se programaron ${res.scheduled} recordatorios automáticos para ${targetText}.`,
       });
-      onToast(`${res.scheduled} avisos programados en Resend.`);
+      onToast(`${res.scheduled} recordatorios programados.`);
     } catch (err) {
       setFeedback({
         type: 'err',
         text: err instanceof Error ? err.message : 'No se pudieron programar los avisos.',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSendTest = async () => {
-    const sample: CalendarEvent = events[0] || {
-      id: 'prueba',
-      title: 'Correo de prueba — Calendario Crux',
-      category: calendar?.eventTypes?.[0]?.id || 'general',
-      month: new Date().getMonth(),
-      dateType: 'exact',
-      startDate: new Date().toISOString().slice(0, 10),
-      endDate: new Date().toISOString().slice(0, 10),
-      dateLabel: new Date().toLocaleDateString('es-AR', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric',
-      }),
-      status: 'confirmado',
-      presenter: 'Calendario Crux',
-      mandatorySectors: [],
-      openToAllNote: false,
-      location: 'Online',
-      duration: '',
-      objectives: 'Verificar que los recordatorios por correo estén llegando correctamente a tu casilla.',
-      description: 'Este es un mensaje de prueba enviado desde Calendario Crux. Usá el botón de abajo para volver al calendario.',
-      assignedTo: userEmail,
-      checklist: [],
-      order: 0,
-      createdBy: 'system',
-    };
-
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await sendInstantReminderEmail({
-        calendarId: calendar?.id || 'general',
-        calendarName: calendar?.name || 'Calendario Crux',
-        scope: 'self',
-        event: sample,
-        eventTypes: calendar?.eventTypes,
-      });
-      setFeedback({
-        type: 'ok',
-        text: `Correo de prueba enviado a ${userEmail}. Revisá tu bandeja de entrada o spam.`,
-      });
-      onToast('Mail de prueba enviado.');
-    } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo enviar el correo de prueba.',
       });
     } finally {
       setBusy(false);
@@ -186,7 +101,7 @@ export function EmailRemindersModal({
                 Recordatorios por correo
               </h2>
               <p className="text-xs text-slate-500">
-                {calendar?.name || 'Calendario Crux'} · Servicio externo Resend
+                {calendar.name} · Avisos automáticos
               </p>
             </div>
           </div>
@@ -202,61 +117,6 @@ export function EmailRemindersModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto thin-scroll px-6 py-5 space-y-5">
-          {/* Service status */}
-          <div
-            className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${
-              loadingStatus
-                ? 'bg-slate-50 border-slate-200 text-slate-500'
-                : status?.configured
-                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                  : statusError
-                    ? 'bg-rose-50/80 border-rose-200 text-rose-900'
-                    : 'bg-amber-50/80 border-amber-200 text-amber-900'
-            }`}
-          >
-            {loadingStatus ? (
-              <span>Verificando conexión con el servicio de correo...</span>
-            ) : status?.configured ? (
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">Servicio conectado (Resend).</span>{' '}
-                  Podés enviar mails de prueba ahora y programar avisos automáticos con hasta 30 días de anticipación.
-                  {!status.customFrom && (
-                    <p className="mt-1 text-[11px] text-emerald-800/90">
-                      Usando remitente de prueba (<span className="font-mono">onboarding@resend.dev</span>). Para enviar a otros correos, verificá tu dominio en Resend y configurá <span className="font-mono">EMAIL_FROM</span>.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : statusError ? (
-              <div className="space-y-2">
-                <div className="font-semibold">
-                  {statusError.isNotPublished
-                    ? 'Versión publicada desactualizada'
-                    : 'No se pudo verificar la conexión de correo'}
-                </div>
-                <p>{statusError.message}</p>
-                <button
-                  type="button"
-                  onClick={checkStatus}
-                  className="text-xs font-medium underline underline-offset-2 hover:opacity-80"
-                >
-                  Reintentar verificación
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="font-semibold">
-                  Falta conectar tu cuenta de Resend
-                </div>
-                <p>
-                  Para activar el envío real, agregá tu clave en las variables de entorno del servidor (<strong>Vercel → Environment Variables</strong> o <strong>AI Studio → Secrets</strong>) con el nombre exacto <span className="font-mono font-semibold">RESEND_API_KEY</span> (y opcionalmente <span className="font-mono font-semibold">EMAIL_FROM</span>) y volvé a desplegar.
-                </p>
-              </div>
-            )}
-          </div>
-
           {feedback && (
             <div
               className={`rounded-xl border px-3.5 py-2.5 text-xs ${
@@ -268,27 +128,6 @@ export function EmailRemindersModal({
               {feedback.text}
             </div>
           )}
-
-          {/* Quick test — visible for every signed-in account */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200/80 rounded-xl px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-900">
-                Probar envío ahora
-              </p>
-              <p className="text-[11px] text-slate-500 truncate">
-                Enviará un ejemplo con acceso directo al calendario a {userEmail}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={busy || !status?.configured}
-              onClick={handleSendTest}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-white border border-indigo-200 hover:bg-indigo-50 disabled:opacity-45 rounded-lg transition-colors shrink-0"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              {busy ? 'Enviando...' : 'Enviar prueba'}
-            </button>
-          </div>
 
           {/* Upcoming reminders within 30 days */}
           <div className="space-y-2.5">
@@ -305,11 +144,11 @@ export function EmailRemindersModal({
             </div>
 
             {upcoming.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded-xl px-4 py-6 text-center text-xs text-slate-500">
+              <div className="border border-dashed border-slate-200 rounded-xl px-4 py-8 text-center text-xs text-slate-500">
                 No hay alertas programables en los próximos 30 días. Los avisos se pueden programar a medida que se acercan las fechas exactas de cada evento.
               </div>
             ) : (
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto thin-scroll">
+              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-64 overflow-y-auto thin-scroll">
                 {batchSlice.map((item) => (
                   <div
                     key={`${item.event.id}-${item.daysBefore}`}
@@ -355,7 +194,7 @@ export function EmailRemindersModal({
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              disabled={busy || !status?.configured || batchSlice.length === 0}
+              disabled={busy || batchSlice.length === 0}
               onClick={() => handleSchedule('self')}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 disabled:opacity-45 rounded-lg transition-colors"
             >
@@ -365,7 +204,7 @@ export function EmailRemindersModal({
             {canSendAll && (
               <button
                 type="button"
-                disabled={busy || !status?.configured || batchSlice.length === 0}
+                disabled={busy || batchSlice.length === 0}
                 onClick={() => handleSchedule('all')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 rounded-lg transition-colors"
               >
