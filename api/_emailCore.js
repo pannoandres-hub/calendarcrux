@@ -100,18 +100,13 @@ function getFromAddress() {
   return 'Calendario Crux <onboarding@resend.dev>';
 }
 
-function getSafeAppUrl() {
-  const raw = process.env.APP_URL?.trim();
-  if (!raw || raw.includes('MY_APP_URL')) return null;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.origin;
-    }
-    return null;
-  } catch {
-    return null;
+const PUBLIC_APP_ORIGIN = 'https://calendar.cruxtalento.com';
+
+function getSafeAppUrl(_req, calendarId) {
+  if (calendarId && ID_REGEX.test(calendarId) && calendarId !== 'general') {
+    return `${PUBLIC_APP_ORIGIN}/?calendar=${encodeURIComponent(calendarId)}`;
   }
+  return PUBLIC_APP_ORIGIN;
 }
 
 async function authenticateRequest(req, res) {
@@ -254,8 +249,8 @@ const scheduleSchema = z.object({
     .max(20),
 });
 
-function buildReminderEmailContent({ calendarName, event, daysBefore, isTest }) {
-  const appUrl = getSafeAppUrl();
+function buildReminderEmailContent({ calendarId, calendarName, event, daysBefore, isTest, req }) {
+  const appUrl = getSafeAppUrl(req, calendarId);
   const timingLabel = isTest
     ? 'Recordatorio de prueba'
     : typeof daysBefore === 'number'
@@ -464,10 +459,12 @@ export async function handleSendReminder(req, res) {
   }
 
   const content = buildReminderEmailContent({
+    calendarId,
     calendarName,
     event,
     daysBefore,
     isTest: scope === 'self' && daysBefore === undefined,
+    req,
   });
 
   const result = await sendViaResend({
@@ -561,10 +558,12 @@ export async function handleScheduleReminders(req, res) {
     }
 
     const content = buildReminderEmailContent({
+      calendarId,
       calendarName,
       event: item.event,
       daysBefore: item.daysBefore,
       isTest: false,
+      req,
     });
 
     const result = await sendViaResend({
